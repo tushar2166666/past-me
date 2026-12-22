@@ -30,6 +30,10 @@ p{font-size:17px;line-height:1.45;max-width:310px;text-wrap:balance}
 #grid button{height:62px;border-radius:14px;background:#E3D1AB;font-weight:800;font-size:20px;line-height:1.1}
 #grid button:disabled{opacity:.4;cursor:default}
 #grid small{display:block;font-size:12px;letter-spacing:1px;height:15px;color:#8A4B00}
+#how{background:#F4E9D4;gap:14px}
+.rule{display:flex;align-items:center;gap:16px;text-align:left;width:100%;max-width:350px}
+.rule canvas{position:static;flex:none;width:120px;height:92px;border-radius:14px}
+.rule p{font-size:16px;line-height:1.35;text-wrap:pretty}
 #stars{font-size:52px;line-height:1;color:#D98A00;letter-spacing:6px}
 </style>
 </head>
@@ -42,7 +46,15 @@ p{font-size:17px;line-height:1.45;max-width:310px;text-wrap:balance}
   <p>Every run you make plays back beside you. Your past selves open gates for you. Just don't touch them.</p>
   <button class="go" id="play">Play</button>
   <div id="grid"></div>
-  <button class="alt" id="mute"></button>
+  <div><button class="alt" id="help">How to play</button><button class="alt" id="mute"></button></div>
+</div>
+<div class="panel" id="how" hidden>
+  <h2>How to play</h2>
+  <div class="rule"><canvas width="360" height="276" aria-hidden="true"></canvas><p><b>Drag anywhere to move.</b> Reach the glowing door before time runs out. Let go to stop.</p></div>
+  <div class="rule"><canvas width="360" height="276" aria-hidden="true"></canvas><p><b>Then you go again.</b> Your last run plays back beside you. Don't touch it.</p></div>
+  <div class="rule"><canvas width="360" height="276" aria-hidden="true"></canvas><p><b>Past you can help.</b> When one reaches a pad, the matching gate opens for you.</p></div>
+  <p style="font-size:15px">Made a mess? Tap <b>Undo run</b> to redo your last one. On a computer, use the arrow keys.</p>
+  <button class="go" id="gotit">Got it</button>
 </div>
 <div class="panel" id="won" hidden>
   <div id="stars"></div>
@@ -255,7 +267,7 @@ XX.######.X
 const HZ=60, SPEED=3, T=36, COLS=11, ROWS=18, W=COLS*T, H=ROWS*T, BOX=8, HIT=17, HAZHIT=21, GOAL=17;
 const TOP=74, BOT=58;
 
-const $=id=>document.getElementById(id), cv=$('c'), g=cv.getContext('2d');
+const $=id=>document.getElementById(id), cv=$('c'); let g=cv.getContext('2d');
 const calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mid=v=>v*T+T/2;
 LEVELS.forEach(L=>{
@@ -436,11 +448,28 @@ function draw(){
     if(left>.03){ g.fillStyle=left<.3?'#BE1E2D':'#1E2233'; rr(0,-21,W*left,9,4.5); g.fill(); }
     // hint
     const r=L.runs[Math.min(k,L.runs.length-1)];
-    let text= state==='dead'?killedBy : state!=='ready'?'' : fails>=4&&k?'Stuck? Tap Undo run and change your last run.' : fails?'Try again. Time starts when you move.' : k===0?L.hint : r.hold?`Reach the ${r.hold==='X'?'blue':'purple'} pad to open that gate.` : 'Now reach the green door. Dodge yourself.';
+    let text= state==='dead'?killedBy : !(state==='ready'||(state==='run'&&li<3&&!fails))?'' : fails>=4&&k?'Stuck? Tap Undo run and change your last run.' : fails?'Try again. Time starts when you move.' : k===0?L.hint : r.hold?`Reach the ${r.hold==='X'?'blue':'purple'} pad to open that gate.` : 'Now reach the green door. Dodge yourself.';
     g.fillStyle='#1E2233'; g.textAlign='center'; let fs=16; do{ g.font=`700 ${fs}px ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold",system-ui,sans-serif`; fs-=.5; }while(g.measureText(text).width>W&&fs>10);
     g.fillText(text,W/2,H+30);
   }
 }
+
+/* ---------- How to play: three small looping scenes ---------- */
+const demos=[...document.querySelectorAll('#how canvas')].map(c=>c.getContext('2d'));
+function drawHow(){
+  const main=g, u=calm?.62:(clock/3.2)%1, go=Math.min(1,u/.8), mix=(a,b,k)=>a+(b-a)*Math.max(0,Math.min(1,k));
+  demos.forEach((d,i)=>{
+    g=d; g.setTransform(3,0,0,3,0,0); g.fillStyle='#FBF4E4'; g.fillRect(0,0,120,92);
+    if(i===0){ door(98,46,true); face(mix(20,98,go),46+Math.sin(go*Math.PI)*-16,0,12,'#1E2233'); }
+    if(i===1){ door(100,22,true); face(mix(20,100,go),mix(22,70,go),.5,12,ghostColor(0)); const k=(go-.22)/.78; face(mix(20,100,k),mix(70,22,k),-.5,12,'#1E2233'); }
+    if(i===2){ const open=go>.4; g.fillStyle='#CDB586'; g.fillRect(56,0,14,46); g.fillStyle=GATE.X; g.globalAlpha=open?.15:1; g.fillRect(56,46,14,46); g.globalAlpha=1;
+      door(100,69,true); pad('X',28,20,false,true); if(go<.4) face(mix(8,28,go/.4),mix(48,20,go/.4),-1,11,ghostColor(0)); else face(28,20,0,11,ghostColor(0));
+      face(mix(20,100,(go-.5)/.5),69,0,12,'#1E2233'); }
+  });
+  g=main;
+}
+let afterHow=null;
+function how(then){ afterHow=then; $('menu').hidden=true; $('how').hidden=false; $('how').scrollTop=0; }
 
 /* ---------- Loop ---------- */
 let last=0, acc=0, paused=false;
@@ -448,7 +477,7 @@ function frame(now){
   const dt=Math.min(.05,(now-last)/1000||0); last=now; acc+=dt;
   while(acc>=1/HZ){ if(!paused) tick(); acc-=1/HZ; }
   shake=Math.max(0,shake-dt); for(const p of parts){ p.t-=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=.95; p.vy*=.95; } parts=parts.filter(p=>p.t>0);
-  draw(); requestAnimationFrame(frame);
+  draw(); if(!$('how').hidden) drawHow(); requestAnimationFrame(frame);
 }
 
 /* ---------- Input: drag anywhere and let go to stop, or arrows / WASD ---------- */
@@ -474,10 +503,12 @@ addEventListener('contextmenu',e=>e.preventDefault());
 const reached=()=>{ let i=0; while(i<LEVELS.length-1&&save.stars[i]) i++; return i; };
 function menu(){
   state='menu'; $('menu').hidden=false; $('won').hidden=$('bar').hidden=true; const top=reached(); $('grid').innerHTML='';
-  LEVELS.forEach((_,i)=>{ const b=document.createElement('button'), s=save.stars[i]||0; b.disabled=i>top; b.innerHTML=`${i+1}<small>${'★'.repeat(s)}</small>`; b.setAttribute('aria-label',`Level ${i+1}, ${s} stars`); b.onclick=()=>{ audio(); load(i); }; $('grid').append(b); });
+  LEVELS.forEach((_,i)=>{ const b=document.createElement('button'), s=save.stars[i]||0; b.disabled=i>top; b.innerHTML=`${i+1}<small>${'★'.repeat(s)}</small>`; b.setAttribute('aria-label',`Level ${i+1}, ${s} stars`); b.onclick=()=>{ audio(); if(save.seen) load(i); else how(()=>load(i)); }; $('grid').append(b); });
   $('play').textContent=top?`Play level ${top+1}`:'Play'; $('mute').textContent=save.mute?'Sound off':'Sound on';
 }
-$('play').onclick=()=>{ audio(); load(reached()); };
+$('play').onclick=()=>{ audio(); if(save.seen) load(reached()); else how(()=>load(reached())); };
+$('help').onclick=()=>how(menu);
+$('gotit').onclick=()=>{ audio(); save.seen=true; store(); $('how').hidden=true; afterHow(); };
 $('levels').onclick=menu; $('undo').onclick=()=>{ undo(); $('undo').blur(); };
 $('mute').onclick=()=>{ save.mute=!save.mute; store(); menu(); };
 $('next').onclick=()=>li<LEVELS.length-1?load(li+1):menu(); $('replay').onclick=()=>load(li);
